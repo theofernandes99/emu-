@@ -1,0 +1,1408 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Emu</title>
+<meta name="claude:search" content="Émulateur Game Boy Advance pour le navigateur, pensé pour iPhone. On importe ses jeux .gba, on joue avec une manette tactile en verre fumé dont on peut déplacer, agrandir et estomper chaque touche (presets de disposition), avec retour arrière, vitesses ×1,5 à ×3, sauvegardes instantanées et codes de triche. Bibliothèque en grille de jaquettes, thèmes et habillages de manette.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* =====================================================================
+   EMU v1 — styles
+   Mise en page : deux vues. La bibliothèque (grille de jaquettes) et la
+   console (écran bord à bord + manette en verre fumé). Les panneaux
+   (options, réglages) glissent du bas, comme sur iOS.
+   Les couleurs viennent du THÈME (choisi dans les réglages) et l'allure
+   des touches vient de l'HABILLAGE. Les deux sont des variables CSS.
+   ===================================================================== */
+:root {
+  /* Thème « Nuit » par défaut (les autres thèmes remplacent ces valeurs) */
+  --bg: #08080c;
+  --surface: #15151d;
+  --ink: #f2f2f7;
+  --dim: rgba(242, 242, 247, 0.52);
+  --line: rgba(255, 255, 255, 0.1);
+  --accent: #b8b2ff;
+  --accent-ink: #0d0b24;
+  --kb: 255, 255, 255;            /* teinte de base des touches (R, V, B) */
+  /* Habillage « Verre » par défaut */
+  --k-fill: rgba(var(--kb), 0.06);
+  --k-line: rgba(var(--kb), 0.16);
+  --k-ink: rgba(var(--kb), 0.92);
+  --k-press: rgba(var(--kb), 0.24);
+  --k-blur: 14px;
+  --k-radius: 50%;
+  --pad-op: 1;
+  --font: "Bricolage Grotesque", "Avenir Next", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  --gl: max(20px, env(safe-area-inset-left, 0px));
+  --gr: max(20px, env(safe-area-inset-right, 0px));
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+*, *::before, *::after { box-sizing: border-box; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea { -webkit-user-select: text; user-select: text; }
+html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font); -webkit-tap-highlight-color: transparent; overflow: hidden; transition: background .2s; }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---------- Bibliothèque ---------- */
+.library { height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 14px var(--gr) 40px var(--gl); max-width: 760px; margin: 0 auto; }
+.lib-head { display: flex; align-items: center; gap: 10px; padding-block: 4px 18px; }
+.logo { display: inline-flex; flex-direction: column; gap: 4px; transform: skewX(-18deg); }
+.logo i { width: 9px; height: 9px; border-radius: 50%; background: var(--ink); display: block; }
+.logo i:first-child { transform: translateX(5px); }
+.wordmark { font-weight: 800; font-style: italic; font-size: 26px; letter-spacing: -0.03em; }
+.head-actions { margin-left: auto; display: flex; gap: 8px; }
+.round { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); display: grid; place-items: center; }
+.round svg { width: 18px; height: 18px; stroke: var(--ink); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.add { display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px; padding: 0 16px; height: 40px; background: var(--accent); color: var(--accent-ink); font-weight: 600; font-size: 14px; cursor: pointer; }
+.section-label { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); margin: 0 0 10px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(146px, 1fr)); gap: 18px 14px; }
+.card { position: relative; display: flex; flex-direction: column; gap: 8px; text-align: left; min-width: 0; }
+.cover { position: relative; width: 100%; aspect-ratio: 3 / 4; max-width: 100%; border: 0; padding: 0; border-radius: 10px 10px 6px 6px; overflow: hidden; background: var(--surface); box-shadow: 0 1px 0 rgba(255,255,255,.06) inset, 0 8px 20px rgba(0,0,0,.25); }
+.cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gen { position: absolute; inset: 0; padding: 12px; display: flex; flex-direction: column; justify-content: flex-end; color: #fff; text-align: left; }
+.gen::before { content: ""; position: absolute; left: 12px; right: 12px; top: 10px; height: 5px; background: repeating-linear-gradient(90deg, rgba(255,255,255,.28) 0 6px, transparent 6px 10px); border-radius: 2px; }
+.gen b { position: relative; font-weight: 800; font-size: 19px; line-height: 1.05; letter-spacing: -0.02em; text-wrap: balance; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.gen small { position: relative; font-family: var(--mono); font-size: 10px; opacity: .75; margin-top: 6px; letter-spacing: .05em; }
+.card-title { font-size: 14px; font-weight: 600; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.card-meta { font-size: 12px; color: var(--dim); margin-top: -4px; }
+.card-more { position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; border-radius: 50%; border: 0; background: rgba(0,0,0,.42); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); display: grid; place-items: center; z-index: 2; }
+.card-more svg { width: 16px; height: 16px; fill: #fff; }
+.empty { border: 1px dashed var(--line); border-radius: 16px; padding: 28px 20px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.empty h2 { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -0.02em; }
+.empty p { margin: 0; color: var(--dim); font-size: 14px; line-height: 1.5; max-width: 34ch; }
+.lib-foot { margin-top: 28px; font-size: 12px; color: var(--dim); line-height: 1.5; max-width: 60ch; }
+
+/* ---------- Console ---------- */
+.player { height: 100%; display: flex; flex-direction: column; max-width: 600px; margin: 0 auto; position: relative; }
+.screen { position: relative; width: 100%; aspect-ratio: 3 / 2; max-width: 100%; background: #000; overflow: hidden; flex: none; }
+.screen canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; display: block; }
+.loading { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; text-align: center; color: rgba(255,255,255,.6); font-size: 13px; background: #000; }
+.toast { position: fixed; left: 50%; top: calc(12px + env(safe-area-inset-top, 0px)); transform: translate(-50%, -6px); max-width: calc(100% - 32px); padding: 8px 14px; border-radius: 999px; background: rgba(0,0,0,.72); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: #fff; font-size: 13px; opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; text-align: center; z-index: 50; }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+.pad { flex: 1; position: relative; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr auto; align-items: center; padding: 16px var(--gr) 24px var(--gl); gap: 8px 0; }
+.pad, .pad * { touch-action: none; }
+.side { display: contents; }
+.k { background: var(--k-fill); border: 1px solid var(--k-line); color: var(--k-ink); -webkit-backdrop-filter: blur(var(--k-blur)); backdrop-filter: blur(var(--k-blur)); opacity: calc(var(--pad-op) * var(--o, 1)); transition: background .08s, transform .08s; }
+.k.on { background: var(--k-press); transform: scale(.95); }
+.shoulder { height: 36px; width: 92px; display: grid; place-items: center; font-size: 13px; font-weight: 600; }
+.side.l .shoulder { grid-column: 1; grid-row: 1; justify-self: start; border-radius: 18px 10px 10px 10px; }
+.side.r .shoulder { grid-column: 2; grid-row: 1; justify-self: end; border-radius: 10px 18px 10px 10px; }
+.dpad { grid-column: 1; grid-row: 2; justify-self: start; position: relative; width: 148px; height: 148px; border-radius: 50%; }
+.dpad i { position: absolute; width: 10px; height: 10px; border-top: 2px solid var(--k-ink); border-left: 2px solid var(--k-ink); opacity: .5; transition: opacity .08s; }
+.dpad i.u { left: calc(50% - 5px); top: 18px; transform: rotate(45deg); }
+.dpad i.d { left: calc(50% - 5px); bottom: 18px; transform: rotate(-135deg); }
+.dpad i.l { top: calc(50% - 5px); left: 18px; transform: rotate(-45deg); }
+.dpad i.r { top: calc(50% - 5px); right: 18px; transform: rotate(135deg); }
+.dpad i.lit { opacity: 1; }
+.knob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; background: var(--k-fill); border: 1px solid var(--k-line); transition: transform .06s ease-out; }
+/* Variante « croix » pour les habillages qui la demandent */
+.dpad.cross { border-radius: 0; background: none; border: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.dpad.cross::before, .dpad.cross::after { content: ""; position: absolute; background: var(--k-fill); border: 1px solid var(--k-line); border-radius: 10px; -webkit-backdrop-filter: blur(var(--k-blur)); backdrop-filter: blur(var(--k-blur)); }
+.dpad.cross::before { left: 33%; width: 34%; top: 0; height: 100%; }
+.dpad.cross::after { top: 33%; height: 34%; left: 0; width: 100%; }
+.dpad.cross.on::before, .dpad.cross.on::after { background: var(--k-press); }
+.dpad.cross i { z-index: 1; }
+.dpad.cross .knob { display: none; }
+.ab { grid-column: 2; grid-row: 2; justify-self: end; position: relative; width: 150px; height: 132px; }
+.key { position: absolute; width: 66px; height: 66px; border-radius: var(--k-radius); display: grid; place-items: center; font-size: 18px; font-weight: 600; }
+.key.a { right: 0; top: 8px; }
+.key.b { left: 0; top: 56px; }
+.small { grid-row: 3; display: flex; }
+.side.l .small { grid-column: 1; justify-self: end; margin-right: 8px; }
+.side.r .small { grid-column: 2; justify-self: start; margin-left: 8px; }
+.pill { width: 70px; height: 26px; border-radius: 999px; display: grid; place-items: center; font-size: 10px; font-weight: 600; letter-spacing: .1em; }
+/* Le bouton Options : petit, discret, entre L et R */
+.tools { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; z-index: 3; }
+.opt { height: 36px; padding: 0 8px; border-radius: 999px; border: 0; background: transparent; display: flex; align-items: center; gap: 4px; opacity: .45; touch-action: manipulation; }
+/* Retour arrière (maintenir) et vitesse, de part et d'autre du bouton Options */
+.tool { height: 32px; min-width: 46px; padding: 0 10px; border-radius: 999px; display: grid; place-items: center; font: 600 12px var(--mono); }
+.tool svg { width: 16px; height: 16px; fill: var(--k-ink); }
+.opt i { width: 5px; height: 5px; border-radius: 50%; background: var(--k-ink); display: block; }
+
+/* Paysage : écran sur toute la hauteur, commandes posées par-dessus */
+@media (orientation: landscape) and (max-height: 520px) {
+  .player { max-width: none; flex-direction: row; justify-content: center; align-items: center; }
+  .screen { height: 100%; width: auto; }
+  .pad { position: absolute; inset: 0; padding: 12px var(--gr) 14px var(--gl); pointer-events: none; z-index: 2; }
+  .pad > .side > *, .tools { pointer-events: auto; }
+  .dpad { width: 132px; height: 132px; }
+  .ab { width: 136px; height: 120px; }
+  .key { width: 60px; height: 60px; } .key.b { top: 52px; }
+  .shoulder { width: 84px; height: 32px; }
+  .side.l .small { justify-self: start; margin: 0 0 0 30px; }
+  .side.r .small { justify-self: end; margin: 0 30px 0 0; }
+  .tools { top: auto; bottom: 6px; }
+  .opt { opacity: .35; }
+}
+
+/* ---------- Panneaux qui glissent du bas ---------- */
+.scrim { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 30; opacity: 0; transition: opacity .2s; }
+.scrim.show { opacity: 1; }
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 31; max-height: 88%; overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--surface); border-radius: 20px 20px 0 0; padding: 8px var(--gr) calc(24px + env(safe-area-inset-bottom, 0px)) var(--gl); transform: translateY(100%); transition: transform .25s ease-out; max-width: 640px; margin: 0 auto; box-shadow: 0 -10px 40px rgba(0,0,0,.35); }
+.sheet.show { transform: none; }
+.grab { width: 38px; height: 5px; border-radius: 3px; background: var(--line); margin: 4px auto 12px; }
+.sheet h3 { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -0.02em; text-wrap: balance; min-width: 0; overflow-wrap: anywhere; }
+.sheet-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.sheet-head .close { margin-left: auto; }
+.block { border-top: 1px solid var(--line); padding-block: 14px; display: flex; flex-direction: column; gap: 10px; }
+.block h4 { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+.slot { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+.thumb { width: 72px; aspect-ratio: 3 / 2; border-radius: 6px; background: var(--bg); border: 1px solid var(--line); overflow: hidden; display: grid; place-items: center; font-family: var(--mono); font-size: 11px; color: var(--dim); }
+.thumb img { width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; }
+.slot-info { min-width: 0; }
+.slot-info b { display: block; font-size: 14px; font-weight: 600; }
+.slot-info span { display: block; font-size: 12px; color: var(--dim); margin-top: 2px; }
+.slot-btns { display: flex; gap: 6px; }
+.btn { border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 9px 14px; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; display: inline-block; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.danger { color: #ff8f8f; border-color: rgba(255,143,143,.35); }
+.btn:disabled { opacity: .35; }
+.row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.row .grow { flex: 1; min-width: 0; }
+.switch { position: relative; width: 48px; height: 28px; border-radius: 999px; border: 0; background: var(--line); flex: none; transition: background .15s; }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.switch[aria-checked="true"] { background: var(--accent); }
+.switch[aria-checked="true"]::after { transform: translateX(20px); }
+.cheat { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+.cheat b { display: block; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.cheat code { display: block; font-family: var(--mono); font-size: 11px; color: var(--dim); overflow-wrap: anywhere; margin-top: 2px; }
+.x { width: 32px; height: 32px; border-radius: 50%; border: 0; background: transparent; color: var(--dim); font-size: 20px; line-height: 1; display: grid; place-items: center; }
+.field { width: 100%; border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 10px; padding: 11px 12px; font: 16px var(--font); }
+textarea.field { font: 16px/1.4 var(--mono); min-height: 74px; resize: vertical; }
+.hint { font-size: 12px; color: var(--dim); line-height: 1.5; margin: 0; }
+.swatches { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.swatch { border: 2px solid transparent; border-radius: 14px; padding: 0; overflow: hidden; background: none; text-align: center; }
+.swatch[aria-checked="true"] { border-color: var(--accent); }
+.swatch span { display: block; aspect-ratio: 1; }
+.swatch em { display: block; font-style: normal; font-size: 12px; padding: 6px 0; color: var(--ink); }
+.skins { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.skin { position: relative; border: 2px solid var(--line); border-radius: 14px; background: #000; padding: 12px 10px 10px; display: flex; flex-direction: column; align-items: center; gap: 8px; color: #fff; }
+.skin[aria-checked="true"] { border-color: var(--accent); }
+.skin-prev { display: flex; align-items: center; gap: 14px; height: 48px; }
+.skin-prev .pd { width: 40px; height: 40px; }
+.skin-prev .bt { width: 22px; height: 22px; }
+.skin em { font-style: normal; font-size: 12px; font-weight: 600; }
+.skin .x { position: absolute; top: 2px; right: 2px; color: rgba(255,255,255,.6); }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+.confirm { background: var(--bg); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.confirm p { margin: 0; font-size: 14px; line-height: 1.45; }
+/* ---------- Éditeur de disposition ----------
+   Chaque touche garde sa place d'origine ; on lui ajoute un décalage
+   (translate), une taille (scale) et une transparence (--o). */
+.editing [data-ctl] { outline: 1.5px dashed var(--accent); outline-offset: 3px; }
+.editing [data-ctl].sel { outline: 2px solid var(--accent); }
+.editing .opt { opacity: .15; }
+.editbar { position: fixed; left: 50%; transform: translateX(-50%); top: calc(8px + env(safe-area-inset-top, 0px)); width: min(440px, calc(100% - 24px)); z-index: 40; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+.eb-head { display: flex; align-items: center; gap: 10px; }
+.eb-head b { flex: 1; min-width: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eb-row { display: grid; grid-template-columns: 76px minmax(0, 1fr) 46px; gap: 8px; align-items: center; font-size: 13px; }
+.eb-row em { font: 12px var(--mono); font-style: normal; text-align: right; color: var(--dim); }
+.eb-row input:disabled { opacity: .35; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .editbar { width: min(380px, calc(100% - 270px)); padding: 8px 10px; gap: 6px; }
+  .editbar .hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<!-- ================= Bibliothèque ================= -->
+<main class="library" id="library">
+  <header class="lib-head">
+    <span class="logo" aria-hidden="true"><i></i><i></i></span>
+    <span class="wordmark">Emu</span>
+    <div class="head-actions">
+      <button class="round" id="settingsBtn" type="button" aria-label="Réglages">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      </button>
+      <label class="add" for="romInput" role="button" tabindex="0">+ Ajouter</label>
+      <input id="romInput" type="file" multiple hidden>
+    </div>
+  </header>
+  <p class="section-label" id="libLabel">Mes jeux</p>
+  <div class="grid" id="grid"></div>
+  <div class="empty" id="empty" hidden>
+    <span class="logo" aria-hidden="true"><i></i><i></i></span>
+    <h2>Ta ludothèque est vide</h2>
+    <p>Ajoute tes jeux .gba depuis l'app Fichiers avec le bouton « + Ajouter », ou essaie la démo pour vérifier que tout fonctionne.</p>
+    <button class="btn primary" id="demoBtn" type="button">Ajouter la démo</button>
+  </div>
+  <p class="lib-foot">Tes jeux et tes sauvegardes instantanées restent dans ce navigateur. Les sauvegardes en jeu, les codes de triche et tes réglages sont aussi copiés dans ton compte, en privé.</p>
+</main>
+
+<!-- ================= Console ================= -->
+<main class="player" id="player" hidden>
+  <section class="screen" id="screen">
+    <canvas id="canvas" width="240" height="160"></canvas>
+    <div class="loading" id="loading">Chargement…</div>
+  </section>
+  <section class="pad" id="pad" aria-label="Manette">
+    <div class="tools">
+      <button class="tool k" data-ctl="rw" id="rwBtn" type="button" aria-label="Retour arrière (maintenir)"><svg viewBox="0 0 24 24"><path d="M11 6v12L2 12zM21 6v12l-9-6z"/></svg></button>
+      <button class="opt" id="optBtn" type="button" aria-label="Options"><i></i><i></i><i></i></button>
+      <button class="tool k tap" data-ctl="spd" id="spdBtn" type="button" aria-label="Vitesse">×1</button>
+    </div>
+    <div class="side l">
+      <div class="shoulder k" data-ctl="L" data-btn="10">L</div>
+      <div class="dpad k" data-ctl="dpad" id="dpad"><i class="u"></i><i class="d"></i><i class="l"></i><i class="r"></i><span class="knob" id="knob"></span></div>
+      <div class="small"><div class="pill k" data-ctl="select" data-btn="2">SELECT</div></div>
+    </div>
+    <div class="side r">
+      <div class="shoulder k" data-ctl="R" data-btn="11">R</div>
+      <div class="ab"><div class="key b k" data-ctl="B" data-btn="0">B</div><div class="key a k" data-ctl="A" data-btn="8">A</div></div>
+      <div class="small"><div class="pill k" data-ctl="start" data-btn="3">START</div></div>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast" role="status"></div>
+
+<!-- Barre de l'éditeur de disposition -->
+<div class="editbar" id="editBar" hidden>
+  <div class="eb-head"><b id="ebName">Touche une commande</b><button class="btn primary" id="ebDone" type="button">Terminé</button></div>
+  <label class="eb-row"><span>Taille</span><input type="range" id="ebSize" min="50" max="200" step="5" value="100"><em id="ebSizeV">100 %</em></label>
+  <label class="eb-row"><span>Visibilité</span><input type="range" id="ebOp" min="10" max="100" step="5" value="100"><em id="ebOpV">100 %</em></label>
+  <div class="row"><button class="btn" id="ebReset" type="button">Remettre cette touche</button><button class="btn" id="ebResetAll" type="button">Tout remettre</button></div>
+  <p class="hint" id="ebHint">Glisse une touche pour la déplacer. Le portrait et le paysage ont chacun leur disposition : tourne le téléphone pour régler l'autre.</p>
+</div>
+<div class="scrim" id="scrim" hidden></div>
+
+<!-- Panneau Options (en jeu) -->
+<section class="sheet" id="optSheet" hidden aria-label="Options">
+  <div class="grab"></div>
+  <div class="sheet-head"><h3 id="optTitle">Options</h3><button class="btn primary close" data-close type="button">Reprendre</button></div>
+  <div class="block"><h4>Sauvegardes instantanées</h4><div id="slots" style="display:flex;flex-direction:column;gap:10px"></div></div>
+  <div class="block">
+    <h4>Disposition des touches</h4>
+    <div class="row"><button class="btn primary" id="layoutEdit" type="button">Modifier la disposition</button></div>
+    <div id="presetList" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div class="row"><input class="field" id="presetName" style="flex:1;width:auto" placeholder="Nom du preset (ex. Pouces larges)" autocomplete="off"><button class="btn" id="presetSave" type="button">Enregistrer</button></div>
+    <p class="hint">Un preset garde la disposition du portrait et celle du paysage. Il sert pour tous les jeux.</p>
+  </div>
+  <div class="block">
+    <h4>Codes de triche</h4>
+    <div id="cheatList" style="display:flex;flex-direction:column;gap:10px"></div>
+    <input class="field" id="cheatName" placeholder="Nom (ex. Argent infini)" autocomplete="off">
+    <textarea class="field" id="cheatCode" placeholder="Code Action Replay / GameShark&#10;ex. 12345678 9ABCDEF0" autocomplete="off" autocapitalize="characters" spellcheck="false"></textarea>
+    <div class="row"><button class="btn" id="cheatAdd" type="button">Ajouter le code</button></div>
+    <p class="hint">Un code par ligne si un même effet en demande plusieurs. Le code s'applique dès qu'il est activé.</p>
+  </div>
+  <div class="block">
+    <h4>Partager la progression</h4>
+    <div class="row">
+      <button class="btn" id="exportBtn" type="button">Exporter (.zip)</button>
+      <label class="btn" for="importInput" role="button" tabindex="0">Importer</label>
+      <input id="importInput" type="file" hidden>
+    </div>
+    <p class="hint">Le .zip contient la sauvegarde du jeu et tes 3 emplacements. Ton copain l'importe dans le même jeu sur son Emu.</p>
+  </div>
+  <div class="block"><button class="btn" id="quitBtn" type="button">Retour à la bibliothèque</button></div>
+</section>
+
+<!-- Panneau Réglages -->
+<section class="sheet" id="setSheet" hidden aria-label="Réglages">
+  <div class="grab"></div>
+  <div class="sheet-head"><h3>Réglages</h3><button class="btn primary close" data-close type="button">OK</button></div>
+  <div class="block"><h4>Thème</h4><div class="swatches" id="themes"></div></div>
+  <div class="block"><h4>Habillage de la manette</h4><div class="skins" id="skins"></div>
+    <div class="row">
+      <label class="btn" for="skinInput" role="button" tabindex="0">Importer un habillage</label>
+      <input id="skinInput" type="file" hidden>
+      <button class="btn" id="skinTemplate" type="button">Télécharger le modèle</button>
+    </div>
+    <p class="hint">Un habillage est un petit fichier .json : pars du modèle, change les couleurs, puis importe-le.</p>
+  </div>
+  <div class="block"><h4>Visibilité des touches</h4><input type="range" id="opacity" min="30" max="100" step="5" value="100" aria-label="Visibilité des touches"></div>
+  <div class="block">
+    <p class="hint"><b>Emu 1.2</b> · mise à jour du 20 décembre 2026</p>
+    <p class="hint">Moteur d'émulation : mGBA (licence MPL 2.0), via le projet EmulatorJS. Emu ne contient aucun jeu commercial.</p>
+  </div>
+</section>
+
+<!-- Panneau d'un jeu (depuis sa jaquette) -->
+<section class="sheet" id="gameSheet" hidden aria-label="Jeu">
+  <div class="grab"></div>
+  <div class="sheet-head"><h3 id="gameSheetTitle">Jeu</h3><button class="btn close" data-close type="button">Fermer</button></div>
+  <div class="block">
+    <div class="row">
+      <label class="btn" for="coverInput" role="button" tabindex="0">Choisir une jaquette</label>
+      <input id="coverInput" type="file" accept="image/*" hidden>
+      <button class="btn" id="coverReset" type="button">Jaquette automatique</button>
+    </div>
+  </div>
+  <div class="block" id="delBlock"></div>
+</section>
+
+<script>
+/* =====================================================================
+   EMU v1 — le programme
+   Plan du code :
+     1. Outils (raccourcis, petits calculs)
+     2. Rangement local (IndexedDB) et copie privée dans le compte (db)
+     3. Thèmes et habillages
+     4. Bibliothèque (ajout de jeux, jaquettes, grille)
+     5. Moteur mGBA (chargement, lancement d'un jeu)
+     6. Manette (tactile + clavier)
+     7. Sauvegardes (en jeu, instantanées, automatique, export)
+     8. Codes de triche
+     9. Panneaux et démarrage
+   ===================================================================== */
+
+/* ---------- 1. Outils ---------- */
+const $ = (id) => document.getElementById(id);
+const BTN = { B: 0, SELECT: 2, START: 3, UP: 4, DOWN: 5, LEFT: 6, RIGHT: 7, A: 8, L: 10, R: 11 };
+
+let toastTimer = null;
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
+}
+
+// Empreinte (CRC32) d'un fichier : sert d'identifiant unique à chaque jeu,
+// pour retrouver ses sauvegardes même si on le réimporte.
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+  return t;
+})();
+function crc32(bytes) {
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+const hex8 = (n) => n.toString(16).padStart(8, "0");
+
+// Conversion octets <-> texte (base64) pour la copie dans le compte.
+function toB64(bytes) {
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+const fromB64 = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+const ascii = (bytes, from, to) => String.fromCharCode(...bytes.subarray(from, to)).replace(/[^\x20-\x7E]/g, "").trim();
+
+function when(ts) {
+  if (!ts) return "";
+  const d = new Date(ts), now = new Date();
+  const hm = d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  if (d.toDateString() === now.toDateString()) return "aujourd'hui, " + hm;
+  return d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) + ", " + hm;
+}
+const isTyping = (el) => el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA");
+
+/* ---------- 2. Rangement local (IndexedDB) ----------
+   Imagine une commode à tiroirs dans le navigateur :
+   games = la fiche de chaque jeu, roms = le jeu lui-même,
+   covers = les jaquettes choisies, states = les sauvegardes instantanées,
+   saves = les sauvegardes « en jeu », prefs = les réglages. */
+const STORES = ["games", "roms", "covers", "states", "saves", "prefs"];
+let idb = null;
+function openDB() {
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open("emu", 1);
+      req.onupgradeneeded = () => STORES.forEach((s) => { if (!req.result.objectStoreNames.contains(s)) req.result.createObjectStore(s); });
+      req.onsuccess = () => { idb = req.result; resolve(idb); };
+      req.onerror = () => resolve(null);
+    } catch (e) { resolve(null); }
+  });
+}
+function tx(store, mode, fnc) {
+  return new Promise((resolve) => {
+    if (!idb) return resolve(undefined);
+    try {
+      const t = idb.transaction(store, mode);
+      const r = fnc(t.objectStore(store));
+      t.oncomplete = () => resolve(r && "result" in r ? r.result : undefined);
+      t.onerror = t.onabort = () => resolve(undefined);
+    } catch (e) { resolve(undefined); }
+  });
+}
+const dbGet = (s, k) => tx(s, "readonly", (o) => o.get(k));
+const dbPut = (s, k, v) => tx(s, "readwrite", (o) => o.put(v, k));
+const dbDel = (s, k) => tx(s, "readwrite", (o) => o.delete(k));
+const dbAll = (s) => tx(s, "readonly", (o) => o.getAll());
+
+/* Copie privée dans le compte (capacité « db » de l'artefact).
+   Chaque personne a son tiroir à elle : data/users/<son identifiant>.
+   Si la page est ouverte sans compte, Emu marche quand même, en local. */
+let cloud = null;
+async function initCloud() {
+  try {
+    if (!window.claude || !window.claude.use) return;
+    const [db, user] = await Promise.all([claude.use("db"), claude.use("user")]);
+    if (!db || !user) return;
+    const uid = await user.id();
+    if (!uid) return;
+    cloud = { col: db.collection("data/users/" + uid) };
+  } catch (e) { cloud = null; }
+}
+const cloudWrites = {};
+function cloudSet(doc, data) {
+  if (!cloud) return Promise.resolve();
+  // Une écriture à la fois par document : on enchaîne derrière la précédente.
+  const prev = cloudWrites[doc] || Promise.resolve();
+  cloudWrites[doc] = prev.then(() => cloud.col.doc(doc).set(data)).catch(() => {});
+  return cloudWrites[doc];
+}
+async function cloudGet(doc) {
+  if (!cloud) return null;
+  try { const s = await cloud.col.doc(doc).get(); return s.exists ? s.data() : null; } catch (e) { return null; }
+}
+
+/* ---------- 3. Thèmes et habillages ---------- */
+const THEMES = {
+  nuit:    { name: "Nuit",    bg: "#08080c", surface: "#15151d", ink: "#f2f2f7", dim: "rgba(242,242,247,.52)", line: "rgba(255,255,255,.1)", accent: "#b8b2ff", accentInk: "#0d0b24", kb: "255,255,255", dark: true },
+  indigo:  { name: "Indigo",  bg: "#17143d", surface: "#221e57", ink: "#f1efff", dim: "rgba(241,239,255,.55)", line: "rgba(255,255,255,.12)", accent: "#ffcf6e", accentInk: "#241c00", kb: "255,255,255", dark: true },
+  ardoise: { name: "Ardoise", bg: "#0e1316", surface: "#182127", ink: "#eef4f4", dim: "rgba(238,244,244,.52)", line: "rgba(255,255,255,.1)", accent: "#6ee7d2", accentInk: "#032620", kb: "235,250,248", dark: true },
+  papier:  { name: "Papier",  bg: "#ecebe6", surface: "#fbfaf7", ink: "#17162a", dim: "rgba(23,22,42,.55)", line: "rgba(23,22,42,.12)", accent: "#3b34a8", accentInk: "#ffffff", kb: "23,22,42", dark: false }
+};
+// Les habillages intégrés jouent sur la transparence ; ils suivent la teinte du thème.
+const SKINS = {
+  verre:   { name: "Verre",   fill: "rgba(var(--kb),.06)", line: "rgba(var(--kb),.16)", ink: "rgba(var(--kb),.92)", press: "rgba(var(--kb),.24)", blur: "14px", dpad: "disque", forme: "rond" },
+  contour: { name: "Contour", fill: "transparent", line: "rgba(var(--kb),.38)", ink: "rgba(var(--kb),.85)", press: "rgba(var(--kb),.18)", blur: "0px", dpad: "disque", forme: "rond" },
+  plein:   { name: "Plein",   fill: "rgba(var(--kb),.15)", line: "transparent", ink: "rgba(var(--kb),.95)", press: "rgba(var(--kb),.32)", blur: "10px", dpad: "croix", forme: "carre" },
+  retro:   { name: "Rétro",   fill: "rgba(184,178,255,.2)", line: "rgba(184,178,255,.5)", ink: "#e6e3ff", press: "rgba(184,178,255,.45)", blur: "6px", dpad: "croix", forme: "rond" }
+};
+let prefs = { theme: "nuit", skin: "verre", opacity: 100, customSkins: {}, layout: {}, presets: {} };
+
+function applyTheme() {
+  const t = THEMES[prefs.theme] || THEMES.nuit;
+  const r = document.documentElement.style;
+  r.setProperty("--bg", t.bg); r.setProperty("--surface", t.surface); r.setProperty("--ink", t.ink);
+  r.setProperty("--dim", t.dim); r.setProperty("--line", t.line); r.setProperty("--accent", t.accent);
+  r.setProperty("--accent-ink", t.accentInk); r.setProperty("--kb", t.kb);
+  r.setProperty("color-scheme", t.dark ? "dark" : "light");
+  const s = SKINS[prefs.skin] || prefs.customSkins[prefs.skin] || SKINS.verre;
+  r.setProperty("--k-fill", s.fill); r.setProperty("--k-line", s.line); r.setProperty("--k-ink", s.ink);
+  r.setProperty("--k-press", s.press); r.setProperty("--k-blur", s.blur || "0px");
+  r.setProperty("--k-radius", s.forme === "carre" ? "18px" : "50%");
+  r.setProperty("--pad-op", String((prefs.opacity || 100) / 100));
+  $("dpad").classList.toggle("cross", s.dpad === "croix");
+}
+async function savePrefs() {
+  prefs.time = Date.now();
+  await dbPut("prefs", "main", prefs);
+  cloudSet("prefs", { theme: prefs.theme, skin: prefs.skin, opacity: prefs.opacity, customSkins: prefs.customSkins, layout: prefs.layout || {}, presets: prefs.presets || {}, time: prefs.time });
+}
+
+// Lecture d'un habillage importé : on n'accepte que des couleurs valides.
+function readSkin(json) {
+  const m = json && (json.manette || json);
+  const color = (v, d) => (typeof v === "string" && CSS.supports("color", v) ? v : d);
+  if (!m || typeof m !== "object") throw new Error("fichier sans section « manette »");
+  return {
+    name: String(json.nom || json.name || "Mon habillage").slice(0, 28),
+    fill: color(m.remplissage, "rgba(255,255,255,.08)"),
+    line: color(m.contour, "rgba(255,255,255,.2)"),
+    ink: color(m.texte, "#ffffff"),
+    press: color(m.appui, "rgba(255,255,255,.3)"),
+    blur: Math.max(0, Math.min(30, Number(m.flou) || 0)) + "px",
+    dpad: m.croix === "croix" ? "croix" : "disque",
+    forme: m.forme === "carre" ? "carre" : "rond"
+  };
+}
+const SKIN_TEMPLATE = {
+  nom: "Mon habillage",
+  manette: { remplissage: "rgba(255, 255, 255, 0.08)", contour: "rgba(255, 255, 255, 0.25)", texte: "#ffffff", appui: "rgba(255, 255, 255, 0.35)", flou: 12, croix: "disque", forme: "rond" },
+  aide: "remplissage, contour, texte, appui : couleurs CSS (#rrggbb ou rgba). flou : de 0 à 30. croix : « disque » ou « croix ». forme : « rond » ou « carre »."
+};
+
+/* ---------- 4. Bibliothèque ---------- */
+let games = [];
+
+function cleanName(file) {
+  return file.replace(/\.[^.]+$/, "").replace(/[\[(][^\])]*[\])]/g, "").replace(/_+/g, " ").replace(/\s+/g, " ").trim();
+}
+function readHeader(bytes, ext) {
+  if (ext === "gba" && bytes.length > 0xB0) return { title: ascii(bytes, 0xA0, 0xAC), code: ascii(bytes, 0xAC, 0xB0) };
+  if ((ext === "gb" || ext === "gbc") && bytes.length > 0x150) return { title: ascii(bytes, 0x134, 0x143), code: ext.toUpperCase() };
+  return { title: "", code: "" };
+}
+
+async function addFiles(fileList) {
+  let added = 0, skipped = 0;
+  for (const file of fileList) {
+    const ext = (file.name.split(".").pop() || "").toLowerCase();
+    if (!["gba", "gb", "gbc"].includes(ext)) { skipped++; continue; }
+    await addRom(new Uint8Array(await file.arrayBuffer()), file.name, ext);
+    added++;
+  }
+  await renderLibrary();
+  if (skipped) toast(skipped + " fichier(s) ignoré(s) : formats acceptés .gba, .gb, .gbc");
+  else if (added) toast(added === 1 ? "Jeu ajouté" : added + " jeux ajoutés");
+}
+async function addRom(bytes, fileName, ext) {
+  const key = hex8(crc32(bytes));
+  const head = readHeader(bytes, ext);
+  const game = (await dbGet("games", key)) || {
+    key, ext, name: cleanName(fileName) || head.title || "Jeu sans titre",
+    title: head.title, code: head.code, size: bytes.length, added: Date.now(), played: 0, cheats: []
+  };
+  await dbPut("roms", key, bytes);
+  await dbPut("games", key, game);
+  return game;
+}
+
+// Jaquette automatique : une couleur tirée de l'empreinte du jeu, le titre en grand.
+function genCover(g) {
+  const h = parseInt(g.key.slice(0, 4), 16) % 360;
+  const div = document.createElement("div");
+  div.className = "gen";
+  div.style.background = `linear-gradient(160deg, hsl(${h} 58% 48%), hsl(${(h + 40) % 360} 62% 24%))`;
+  const b = document.createElement("b"); b.textContent = g.name;
+  const sm = document.createElement("small"); sm.textContent = (g.code || g.ext.toUpperCase()) + " · " + (Math.round(g.size / 1048576 * 10) / 10).toString().replace(".", ",") + " Mo";
+  div.append(b, sm);
+  return div;
+}
+const coverURLs = {};
+async function coverEl(g) {
+  const blob = await dbGet("covers", g.key);
+  if (blob) {
+    if (coverURLs[g.key]) URL.revokeObjectURL(coverURLs[g.key]);
+    coverURLs[g.key] = URL.createObjectURL(blob);
+    const img = document.createElement("img"); img.src = coverURLs[g.key]; img.alt = "";
+    return img;
+  }
+  return genCover(g);
+}
+
+async function renderLibrary() {
+  games = (await dbAll("games")) || [];
+  games.sort((a, b) => (b.played || 0) - (a.played || 0) || b.added - a.added);
+  const grid = $("grid");
+  grid.replaceChildren();
+  $("empty").hidden = games.length > 0;
+  $("libLabel").hidden = games.length === 0;
+  for (const g of games) {
+    const card = document.createElement("div"); card.className = "card";
+    const cover = document.createElement("button"); cover.className = "cover"; cover.type = "button";
+    cover.setAttribute("aria-label", "Jouer à " + g.name);
+    cover.append(await coverEl(g));
+    cover.addEventListener("click", () => { unlockAudio(); launch(g.key); });
+    const more = document.createElement("button"); more.className = "card-more"; more.type = "button"; more.setAttribute("aria-label", "Options du jeu");
+    more.innerHTML = '<svg viewBox="0 0 16 16"><circle cx="3" cy="8" r="1.6"/><circle cx="8" cy="8" r="1.6"/><circle cx="13" cy="8" r="1.6"/></svg>';
+    more.addEventListener("click", (e) => { e.stopPropagation(); openGameSheet(g); });
+    const title = document.createElement("div"); title.className = "card-title"; title.textContent = g.name;
+    const meta = document.createElement("div"); meta.className = "card-meta"; meta.textContent = g.played ? "Joué " + when(g.played) : "Jamais lancé";
+    card.append(cover, more, title, meta);
+    grid.append(card);
+  }
+}
+
+/* ---------- 5. Moteur mGBA ----------
+   Le moteur n'accueille qu'un jeu par chargement de page : pour en
+   changer, on note le jeu suivant puis on recharge la page. */
+let Module = null, fn = {}, running = false, current = null, engineUsed = false;
+
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = src; s.onload = resolve; s.onerror = () => reject(new Error("moteur introuvable"));
+    document.head.appendChild(s);
+  });
+}
+function mkdir(p) { try { Module.FS.mkdir(p); } catch (e) {} }
+function writeFile(path, data) {
+  let cur = "";
+  path.split("/").slice(0, -1).forEach((part) => { if (part) { cur += "/" + part; mkdir(cur); } });
+  Module.FS.writeFile(path, data);
+}
+function readFile(path) { try { return Module.FS.readFile(path); } catch (e) { return null; } }
+
+async function bootEngine() {
+  if (Module) return;
+  await loadScript("core/mgba_libretro.js");
+  Module = await window.EJS_Runtime({
+    noInitialRun: true, arguments: [], preRun: [], postRun: [],
+    canvas: $("canvas"), parent: $("screen"),
+    callbacks: { setupCoreSettingFile: (path) => writeFile(path, "") },
+    print: () => {}, printErr: () => {}, totalDependencies: 0,
+    locateFile: (name) => (name.endsWith(".wasm") ? "core/mgba_libretro.wasm" : name),
+    getSavExt: () => ".srm"
+  });
+  const w = (name, ret, args) => { try { return Module.cwrap(name, ret, args); } catch (e) { return () => ""; } };
+  fn = {
+    input: w("simulate_input", "null", ["number", "number", "number"]),
+    stateInfo: w("save_state_info", "string", []),
+    loadState: w("load_state", "number", ["string", "number"]),
+    screenshot: w("cmd_take_screenshot", "", []),
+    fastForward: w("toggle_fastforward", "null", ["number"]),
+    ffRatio: w("set_ff_ratio", "null", ["number"]),
+    setCheat: w("set_cheat", "null", ["number", "number", "string"]),
+    resetCheat: w("reset_cheat", "null", []),
+    savePath: w("save_file_path", "string", []),
+    flushSaves: w("cmd_savefiles", "", []),
+    refreshSaves: w("refresh_save_files", "null", []),
+    restart: w("system_restart", "", []),
+    mainLoop: w("toggleMainLoop", "null", ["number"]),
+    rewind: w("toggle_rewind", "null", ["number"])
+  };
+  writeFile("/home/web_user/.config/retroarch/retroarch.cfg",
+    'savefile_directory = "/data/saves"\n' +
+    'screenshot_directory = "/"\n' +
+    "video_gpu_screenshot = false\n" +
+    "block_sram_overwrite = false\n" +
+    "audio_latency = 64\n" +
+    "video_vsync = true\n" +
+    "video_smooth = false\n" +
+    "fastforward_ratio = 3.0\n" +
+    // Accéléré régulier : le moteur calcule 3 images mais n'en affiche qu'une sur 3,
+    // à intervalle fixe, au lieu d'essayer de toutes les montrer (source des saccades).
+    "fastforward_frameskip = true\n" +
+    // Le son en ×3 crachote et coûte du calcul : on le coupe pendant l'accéléré.
+    "audio_fastforward_mute = true\n" +
+    // Retour arrière : le moteur garde en mémoire les dernières secondes de jeu.
+    "rewind_enable = true\n" +
+    "rewind_granularity = 2\n");
+  mkdir("/data"); mkdir("/data/saves");
+}
+
+async function launch(key) {
+  if (engineUsed) {
+    try { sessionStorage.setItem("emu.next", key); } catch (e) {}
+    location.reload();
+    return;
+  }
+  const g = await dbGet("games", key);
+  const rom = await dbGet("roms", key);
+  if (!g || !rom) { showView("library"); renderLibrary(); toast("Ce jeu est introuvable, ajoute-le à nouveau."); return; }
+  engineUsed = true;
+  current = g;
+  showView("player");
+  $("loading").hidden = false;
+  try {
+    await bootEngine();
+    const path = "/game." + g.ext;
+    writeFile(path, rom);
+    const battery = await bestBatterySave(g.key);
+    if (battery) writeFile("/data/saves/game.srm", battery);
+    Module.callMain([path]);
+    Module.resumeMainLoop();
+    running = true;
+    $("loading").hidden = true;
+    // Si le moteur range sa sauvegarde ailleurs que prévu, on la replace.
+    setTimeout(() => {
+      const p = fn.savePath();
+      if (battery && p && p !== "/data/saves/game.srm") { writeFile(p, battery); fn.refreshSaves(); fn.restart(); }
+      lastBatteryHash = battery ? crc32(battery) : 0;
+    }, 400);
+    g.played = Date.now();
+    await dbPut("games", g.key, g);
+    await loadCheats();
+    applyCheats();
+    const auto = await dbGet("states", g.key + ":auto");
+    if (auto) setTimeout(() => { if (loadStateBytes(auto.data)) toast("Reprise là où tu t'étais arrêté"); }, 900);
+    else toast(g.name);
+    checkSound();
+    clearInterval(flushTimer);
+    flushTimer = setInterval(() => flushBattery(false), 20000);
+  } catch (err) {
+    $("loading").textContent = "Le moteur n'a pas pu démarrer : " + (err && err.message ? err.message : err);
+  }
+}
+
+/* ---------- 6. Manette ---------- */
+function press(id, down) { if (running && !sheetOpen && !editing) fn.input(0, id, down ? 1 : 0); }
+
+/* Le son sur iPhone : deux verrous à ouvrir.
+   1. Safari ne laisse un site jouer du son qu'après un vrai toucher : à chaque
+      toucher, on relance le son du moteur s'il est encore « en veille ».
+   2. Le bouton silencieux de l'iPhone coupe le son des pages web. On déclare
+      Emu comme un lecteur (comme une app vidéo), et on fait tourner une piste
+      muette en fond pour que l'iPhone garde ce réglage. */
+function audioCtx() { try { return Module.AL.currentCtx.audioCtx; } catch (e) { return null; } }
+function silentWavURL() {
+  const rate = 8000, n = rate / 2, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const str = (o, s) => [...s].forEach((ch, i) => v.setUint8(o + i, ch.charCodeAt(0)));
+  str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVEfmt "); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, "data"); v.setUint32(40, n * 2, true);
+  return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+}
+let keeper = null;
+function unlockAudio() {
+  try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {}
+  if (!keeper) {
+    try {
+      keeper = document.createElement("audio");
+      keeper.src = silentWavURL(); keeper.loop = true; keeper.setAttribute("playsinline", "");
+      keeper.play().catch(() => { keeper = null; });
+    } catch (e) { keeper = null; }
+  } else if (keeper.paused) keeper.play().catch(() => {});
+  const c = audioCtx();
+  if (c && c.state !== "running") c.resume().catch(() => {});
+}
+// En phase de capture : ça passe avant le blocage anti-loupe de la manette.
+["touchend", "pointerup", "click", "keydown"].forEach((t) => document.addEventListener(t, unlockAudio, { capture: true, passive: true }));
+function checkSound() {
+  setTimeout(() => { const c = audioCtx(); if (running && c && c.state !== "running") toast("Touche l'écran pour activer le son"); }, 1800);
+}
+
+// Anti-loupe iOS : sur la manette, on coupe le geste natif dès qu'un doigt se pose.
+(function blockIosGestures() {
+  const pad = $("pad");
+  const stop = (e) => { if (e.target.closest && e.target.closest(".opt, .tap")) return; e.preventDefault(); };
+  ["touchstart", "touchmove", "touchend", "touchcancel"].forEach((t) => pad.addEventListener(t, stop, { passive: false }));
+  document.addEventListener("contextmenu", (e) => { if (!isTyping(e.target)) e.preventDefault(); });
+  document.addEventListener("selectstart", (e) => { if (!isTyping(e.target)) e.preventDefault(); });
+  document.addEventListener("gesturestart", (e) => e.preventDefault());
+})();
+
+document.querySelectorAll("[data-btn]").forEach((el) => {
+  const id = Number(el.dataset.btn);
+  const down = (e) => { e.preventDefault(); el.setPointerCapture?.(e.pointerId); el.classList.add("on"); press(id, true); };
+  const up = () => { el.classList.remove("on"); press(id, false); };
+  el.addEventListener("pointerdown", down);
+  el.addEventListener("pointerup", up);
+  el.addEventListener("pointercancel", up);
+  el.addEventListener("lostpointercapture", up);
+});
+
+(function setupDpad() {
+  const pad = $("dpad"), knob = $("knob");
+  const arrows = { [BTN.UP]: pad.querySelector(".u"), [BTN.DOWN]: pad.querySelector(".d"), [BTN.LEFT]: pad.querySelector(".l"), [BTN.RIGHT]: pad.querySelector(".r") };
+  let active = new Set();
+  function setDirs(next) {
+    for (const id of [BTN.UP, BTN.DOWN, BTN.LEFT, BTN.RIGHT]) {
+      const on = next.has(id);
+      if (on !== active.has(id)) press(id, on);
+      arrows[id].classList.toggle("lit", on);
+    }
+    active = next;
+    pad.classList.toggle("on", next.size > 0 && pad.classList.contains("cross"));
+    // Le disque central glisse vers la direction appuyée, comme un petit joystick.
+    const kx = (next.has(BTN.RIGHT) ? 1 : 0) - (next.has(BTN.LEFT) ? 1 : 0);
+    const ky = (next.has(BTN.DOWN) ? 1 : 0) - (next.has(BTN.UP) ? 1 : 0);
+    const k = kx && ky ? 14 : 20;
+    knob.style.transform = `translate(${kx * k}px, ${ky * k}px)`;
+  }
+  function fromPoint(e) {
+    const r = pad.getBoundingClientRect();
+    const dx = (e.clientX - r.left) / r.width - 0.5, dy = (e.clientY - r.top) / r.height - 0.5;
+    const s = new Set();
+    if (Math.hypot(dx, dy) < 0.12) return s;
+    const a = Math.atan2(dy, dx) * 180 / Math.PI;
+    if (a > -67.5 && a < 67.5) s.add(BTN.RIGHT);
+    if (a > 112.5 || a < -112.5) s.add(BTN.LEFT);
+    if (a > 22.5 && a < 157.5) s.add(BTN.DOWN);
+    if (a < -22.5 && a > -157.5) s.add(BTN.UP);
+    return s;
+  }
+  pad.addEventListener("pointerdown", (e) => { e.preventDefault(); pad.setPointerCapture?.(e.pointerId); setDirs(fromPoint(e)); });
+  pad.addEventListener("pointermove", (e) => { if (e.buttons || e.pointerType === "touch") setDirs(fromPoint(e)); });
+  const end = () => setDirs(new Set());
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach((t) => pad.addEventListener(t, end));
+})();
+
+// Clavier (ordinateur) : flèches, X = A, Z = B, Q = L, W = R, Entrée = Start, Maj = Select, Échap = Options.
+const KEYS = { ArrowUp: BTN.UP, ArrowDown: BTN.DOWN, ArrowLeft: BTN.LEFT, ArrowRight: BTN.RIGHT, KeyX: BTN.A, KeyZ: BTN.B, KeyQ: BTN.L, KeyW: BTN.R, Enter: BTN.START, ShiftLeft: BTN.SELECT, ShiftRight: BTN.SELECT };
+window.addEventListener("keydown", (e) => {
+  if (isTyping(e.target) || !running) return;
+  if (e.code === "Escape") { if (editing) exitEdit(); else sheetOpen ? closeSheets() : openOptions(); return; }
+  if (e.code in KEYS && !e.repeat) { e.preventDefault(); press(KEYS[e.code], true); }
+});
+window.addEventListener("keyup", (e) => { if (!isTyping(e.target) && e.code in KEYS) { e.preventDefault(); press(KEYS[e.code], false); } });
+
+/* ---------- 7. Sauvegardes ----------
+   Deux sortes :
+   - la sauvegarde EN JEU (celle que le jeu fait lui-même, comme sur la vraie
+     cartouche) : petite, recopiée dans ton compte ;
+   - les sauvegardes INSTANTANÉES : une photo complète de la console à un
+     instant T (3 emplacements + 1 automatique), gardées dans ce navigateur. */
+let flushTimer = null, lastBatteryHash = 0;
+
+async function bestBatterySave(key) {
+  const local = await dbGet("saves", key);
+  const remote = await cloudGet("save-" + key);
+  if (remote && remote.b64 && (!local || remote.time > local.time)) {
+    const data = fromB64(remote.b64);
+    await dbPut("saves", key, { data, time: remote.time });
+    return data;
+  }
+  return local ? local.data : null;
+}
+async function flushBattery(force) {
+  if (!running || !current) return;
+  try { fn.flushSaves(); } catch (e) {}
+  const data = readFile(fn.savePath() || "/data/saves/game.srm");
+  if (!data || !data.length) return;
+  const h = crc32(data);
+  if (!force && h === lastBatteryHash) return;
+  lastBatteryHash = h;
+  const copy = new Uint8Array(data), time = Date.now();
+  await dbPut("saves", current.key, { data: copy, time });
+  if (copy.length <= 180000) cloudSet("save-" + current.key, { b64: toB64(copy), time });
+}
+
+function stateBytes() {
+  const [size, ptr, ok] = String(fn.stateInfo()).split("|");
+  if (ok !== "1") throw new Error("le jeu refuse la sauvegarde pour l'instant");
+  return Module.HEAPU8.slice(Number(ptr), Number(ptr) + Number(size));
+}
+function loadStateBytes(data) {
+  try {
+    try { Module.FS.unlink("/game.state"); } catch (e) {}
+    Module.FS.writeFile("/game.state", data);
+    fn.loadState("game.state", 0);
+    return true;
+  } catch (e) { return false; }
+}
+// Petite photo de l'écran pour reconnaître chaque emplacement.
+async function screenshotBlob() {
+  try {
+    try { Module.FS.unlink("/screenshot.png"); } catch (e) {}
+    fn.screenshot();
+    for (let i = 0; i < 16; i++) {
+      const png = readFile("/screenshot.png");
+      if (png && png.length) return new Blob([new Uint8Array(png)], { type: "image/png" });
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  } catch (e) {}
+  return null;
+}
+async function saveSlot(slot) {
+  try {
+    const data = stateBytes();
+    const thumb = slot === "auto" ? null : await screenshotBlob();
+    await dbPut("states", current.key + ":" + slot, { data, thumb, time: Date.now() });
+    if (slot !== "auto") { toast("Sauvegardé dans l'emplacement " + slot); renderSlots(); }
+  } catch (e) { if (slot !== "auto") toast("Sauvegarde impossible : " + e.message); }
+}
+async function loadSlot(slot) {
+  const st = await dbGet("states", current.key + ":" + slot);
+  if (!st) return;
+  if (loadStateBytes(st.data)) { closeSheets(); toast("Emplacement " + slot + " chargé"); }
+  else toast("Chargement impossible");
+}
+const thumbURLs = [];
+async function renderSlots() {
+  thumbURLs.splice(0).forEach((u) => URL.revokeObjectURL(u));
+  const rows = [];
+  for (const slot of [1, 2, 3]) {
+    const st = await dbGet("states", current.key + ":" + slot);
+    const row = document.createElement("div"); row.className = "slot";
+    const th = document.createElement("div"); th.className = "thumb";
+    if (st && st.thumb) { const u = URL.createObjectURL(st.thumb); thumbURLs.push(u); const im = document.createElement("img"); im.src = u; im.alt = ""; th.append(im); }
+    else th.textContent = st ? "✓" : "—";
+    const info = document.createElement("div"); info.className = "slot-info";
+    const b = document.createElement("b"); b.textContent = "Emplacement " + slot;
+    const s = document.createElement("span"); s.textContent = st ? when(st.time) : "Vide";
+    info.append(b, s);
+    const btns = document.createElement("div"); btns.className = "slot-btns";
+    const sv = document.createElement("button"); sv.className = "btn"; sv.type = "button"; sv.textContent = "Sauver";
+    sv.addEventListener("click", () => saveSlot(slot));
+    const ld = document.createElement("button"); ld.className = "btn primary"; ld.type = "button"; ld.textContent = "Charger"; ld.disabled = !st;
+    ld.addEventListener("click", () => loadSlot(slot));
+    btns.append(sv, ld);
+    row.append(th, info, btns);
+    rows.push(row);
+  }
+  $("slots").replaceChildren(...rows);
+}
+
+// Sauvegarde automatique : quand on quitte, change d'app ou verrouille l'écran.
+async function autoSave() {
+  if (!running || !current) return;
+  await saveSlot("auto");
+  await flushBattery(true);
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") { autoSave(); if (running) fn.mainLoop(0); }
+  else if (running && !sheetOpen && !editing) fn.mainLoop(1);
+});
+window.addEventListener("pagehide", () => { autoSave(); });
+
+/* Export / import d'un .zip (format « rangé sans compression »,
+   lisible par n'importe quel outil d'archive). */
+function zip(files) {
+  const enc = new TextEncoder(), parts = [], central = [];
+  let offset = 0;
+  for (const f of files) {
+    const name = enc.encode(f.name), crc = crc32(f.data), n = f.data.length;
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true);
+    h.setUint32(14, crc, true); h.setUint32(18, n, true); h.setUint32(22, n, true); h.setUint16(26, name.length, true);
+    parts.push(new Uint8Array(h.buffer), name, f.data);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
+    c.setUint32(16, crc, true); c.setUint32(20, n, true); c.setUint32(24, n, true); c.setUint16(28, name.length, true); c.setUint32(42, offset, true);
+    central.push(new Uint8Array(c.buffer), name);
+    offset += 30 + name.length + n;
+  }
+  const cSize = central.reduce((s, p) => s + p.length, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+  end.setUint32(12, cSize, true); end.setUint32(16, offset, true);
+  return new Blob([...parts, ...central, new Uint8Array(end.buffer)], { type: "application/zip" });
+}
+function unzip(bytes) {
+  const out = {}, dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), dec = new TextDecoder();
+  let p = 0;
+  while (p + 30 <= bytes.length && dv.getUint32(p, true) === 0x04034b50) {
+    const flags = dv.getUint16(p + 6, true), method = dv.getUint16(p + 8, true), size = dv.getUint32(p + 18, true);
+    const nl = dv.getUint16(p + 26, true), xl = dv.getUint16(p + 28, true);
+    const name = dec.decode(bytes.subarray(p + 30, p + 30 + nl));
+    const start = p + 30 + nl + xl;
+    if (method !== 0 || (flags & 8)) throw new Error("archive compressée : utilise un .zip exporté par Emu");
+    out[name] = bytes.slice(start, start + size);
+    p = start + size;
+  }
+  return out;
+}
+async function exportProgress() {
+  await flushBattery(true);
+  const files = [];
+  const sav = await dbGet("saves", current.key);
+  if (sav) files.push({ name: current.name + ".sav", data: sav.data });
+  for (const slot of [1, 2, 3]) {
+    const st = await dbGet("states", current.key + ":" + slot);
+    if (st) files.push({ name: current.name + ".etat" + slot + ".state", data: st.data });
+  }
+  if (!files.length) { toast("Rien à exporter pour l'instant"); return; }
+  files.push({ name: "emu.json", data: new TextEncoder().encode(JSON.stringify({ jeu: current.name, empreinte: current.key, date: new Date().toISOString() })) });
+  const dl = window.claude && claude.use ? await claude.use("downloads") : null;
+  if (!dl) { toast("L'export n'est pas disponible dans cette vue"); return; }
+  try {
+    await dl.save({ filename: current.name + " - progression.zip", data: zip(files) });
+    toast("Export prêt");
+  } catch (e) { if (!e || e.code !== "declined") toast("Export impossible"); }
+}
+async function importProgress(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const ext = (file.name.split(".").pop() || "").toLowerCase();
+  let battery = null; const states = {};
+  try {
+    if (ext === "zip") {
+      for (const [name, data] of Object.entries(unzip(bytes))) {
+        if (/\.(sav|srm)$/i.test(name)) battery = data;
+        const m = name.match(/etat([123])\.state$/i);
+        if (m) states[m[1]] = data;
+      }
+      if (!battery && !Object.keys(states).length) throw new Error("aucune sauvegarde dans l'archive");
+    } else if (ext === "sav" || ext === "srm") battery = bytes;
+    else throw new Error("formats acceptés : .zip, .sav, .srm");
+  } catch (e) { toast("Import impossible : " + e.message); return; }
+  for (const [slot, data] of Object.entries(states)) await dbPut("states", current.key + ":" + slot, { data, thumb: null, time: Date.now() });
+  if (battery) {
+    writeFile(fn.savePath() || "/data/saves/game.srm", battery);
+    fn.refreshSaves(); fn.restart();
+    lastBatteryHash = 0;
+    await dbPut("saves", current.key, { data: battery, time: Date.now() });
+    await dbDel("states", current.key + ":auto");
+    setTimeout(() => flushBattery(true), 1500);
+  }
+  renderSlots();
+  toast("Progression importée" + (battery ? " : le jeu redémarre" : ""));
+}
+
+/* ---------- 8. Codes de triche ---------- */
+async function loadCheats() {
+  const remote = await cloudGet("cheats-" + current.key);
+  if (remote && Array.isArray(remote.list) && (remote.time || 0) > (current.cheatsTime || 0)) {
+    current.cheats = remote.list; current.cheatsTime = remote.time;
+    await dbPut("games", current.key, current);
+  }
+  current.cheats = current.cheats || [];
+}
+// Le moteur attend les lignes d'un même code reliées par des « + ».
+const normCode = (code) => code.split(/\n+/).map((l) => l.trim().replace(/\s+/g, " ")).filter(Boolean).join("+");
+function applyCheats() {
+  try {
+    fn.resetCheat();
+    current.cheats.forEach((c, i) => fn.setCheat(i, c.on ? 1 : 0, normCode(c.code)));
+  } catch (e) {}
+}
+async function saveCheats() {
+  current.cheatsTime = Date.now();
+  await dbPut("games", current.key, current);
+  cloudSet("cheats-" + current.key, { list: current.cheats, time: current.cheatsTime });
+  applyCheats();
+  renderCheats();
+}
+function renderCheats() {
+  const rows = current.cheats.map((c, i) => {
+    const row = document.createElement("div"); row.className = "cheat";
+    const sw = document.createElement("button"); sw.className = "switch"; sw.type = "button"; sw.setAttribute("role", "switch");
+    sw.setAttribute("aria-checked", String(!!c.on)); sw.setAttribute("aria-label", "Activer " + c.name);
+    sw.addEventListener("click", () => { c.on = !c.on; saveCheats(); toast(c.on ? "Code activé" : "Code désactivé"); });
+    const txt = document.createElement("div");
+    const b = document.createElement("b"); b.textContent = c.name;
+    const code = document.createElement("code"); code.textContent = c.code.replace(/\n+/g, " · ");
+    txt.append(b, code);
+    const del = document.createElement("button"); del.className = "x"; del.type = "button"; del.textContent = "×"; del.setAttribute("aria-label", "Supprimer " + c.name);
+    del.addEventListener("click", () => { current.cheats.splice(i, 1); saveCheats(); });
+    row.append(sw, txt, del);
+    return row;
+  });
+  $("cheatList").replaceChildren(...rows);
+}
+$("cheatAdd").addEventListener("click", () => {
+  const code = $("cheatCode").value.trim().toUpperCase();
+  if (!code) { toast("Saisis un code"); return; }
+  const name = $("cheatName").value.trim() || "Code " + (current.cheats.length + 1);
+  current.cheats.push({ name: name.slice(0, 40), code, on: true });
+  $("cheatName").value = ""; $("cheatCode").value = "";
+  saveCheats();
+  toast("Code ajouté et activé");
+});
+
+/* ---------- 9. Panneaux et démarrage ---------- */
+let sheetOpen = null;
+function openSheet(id) {
+  closeSheets(true);
+  sheetOpen = id;
+  $("scrim").hidden = false; $(id).hidden = false;
+  requestAnimationFrame(() => requestAnimationFrame(() => { $("scrim").classList.add("show"); $(id).classList.add("show"); }));
+}
+function closeSheets(silent) {
+  const id = sheetOpen;
+  sheetOpen = null;
+  $("scrim").classList.remove("show");
+  document.querySelectorAll(".sheet").forEach((s) => s.classList.remove("show"));
+  setTimeout(() => { if (!sheetOpen) { $("scrim").hidden = true; document.querySelectorAll(".sheet").forEach((s) => (s.hidden = true)); } }, 260);
+  if (id === "optSheet" && running && silent !== true) fn.mainLoop(1);
+}
+$("scrim").addEventListener("click", () => closeSheets());
+document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => closeSheets()));
+
+/* Vitesse : chaque toucher passe à la suivante (×1 → ×1,5 → ×2 → ×3 → ×1). */
+const SPEEDS = [1, 1.5, 2, 3];
+let speed = 1;
+function setSpeed(r) {
+  speed = r;
+  if (r === 1) fn.fastForward(0);
+  else { fn.ffRatio(r); fn.fastForward(1); }
+  const label = "×" + String(r).replace(".", ",");
+  $("spdBtn").textContent = label;
+  $("spdBtn").classList.toggle("on", r !== 1);
+  toast(r === 1 ? "Vitesse normale" : "Vitesse " + label + " (son coupé)");
+}
+$("spdBtn").addEventListener("click", () => {
+  if (!running) return;
+  setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]);
+});
+
+/* Retour arrière : tant que le doigt reste posé, le jeu remonte le temps. */
+const rw = $("rwBtn");
+function rwOff() { if (!rw.classList.contains("on")) return; rw.classList.remove("on"); fn.rewind(0); }
+rw.addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  if (!running || sheetOpen) return;
+  rw.setPointerCapture?.(e.pointerId);
+  rw.classList.add("on");
+  fn.rewind(1);
+});
+["pointerup", "pointercancel", "lostpointercapture"].forEach((t) => rw.addEventListener(t, rwOff));
+
+function openOptions() {
+  if (!running) return;
+  rwOff();
+  fn.mainLoop(0); // pause pendant les options
+  $("optTitle").textContent = current.name;
+  renderSlots(); renderCheats(); renderPresets();
+  openSheet("optSheet");
+}
+$("optBtn").addEventListener("click", openOptions);
+$("exportBtn").addEventListener("click", exportProgress);
+$("importInput").addEventListener("change", (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) importProgress(f); });
+$("quitBtn").addEventListener("click", async () => {
+  $("quitBtn").disabled = true; $("quitBtn").textContent = "Sauvegarde…";
+  await autoSave();
+  location.reload();
+});
+
+// Réglages
+function renderSettings() {
+  const themeBtns = Object.entries(THEMES).map(([id, t]) => {
+    const b = document.createElement("button"); b.className = "swatch"; b.type = "button"; b.setAttribute("role", "radio");
+    b.setAttribute("aria-checked", String(prefs.theme === id));
+    const sp = document.createElement("span"); sp.style.background = `linear-gradient(135deg, ${t.bg} 0 55%, ${t.accent} 55% 100%)`;
+    const em = document.createElement("em"); em.textContent = t.name;
+    b.append(sp, em);
+    b.addEventListener("click", () => { prefs.theme = id; applyTheme(); savePrefs(); renderSettings(); });
+    return b;
+  });
+  $("themes").replaceChildren(...themeBtns);
+  const all = { ...SKINS, ...prefs.customSkins };
+  const skinBtns = Object.entries(all).map(([id, s]) => {
+    const b = document.createElement("button"); b.className = "skin"; b.type = "button"; b.setAttribute("role", "radio");
+    b.setAttribute("aria-checked", String(prefs.skin === id));
+    const prev = document.createElement("div"); prev.className = "skin-prev";
+    prev.style.setProperty("--kb", "255,255,255");
+    const shape = (el, radius) => { el.style.background = s.fill; el.style.border = "1px solid " + s.line; el.style.borderRadius = radius; el.style.display = "block"; };
+    const pd = document.createElement("span"); pd.className = "pd"; shape(pd, s.dpad === "croix" ? "8px" : "50%");
+    const bt1 = document.createElement("span"); bt1.className = "bt"; shape(bt1, s.forme === "carre" ? "7px" : "50%");
+    const bt2 = document.createElement("span"); bt2.className = "bt"; shape(bt2, s.forme === "carre" ? "7px" : "50%");
+    prev.append(pd, bt1, bt2);
+    const em = document.createElement("em"); em.textContent = s.name;
+    b.append(prev, em);
+    b.addEventListener("click", () => { prefs.skin = id; applyTheme(); savePrefs(); renderSettings(); });
+    if (prefs.customSkins[id]) {
+      const x = document.createElement("span"); x.className = "x"; x.textContent = "×"; x.setAttribute("aria-label", "Supprimer cet habillage"); x.setAttribute("role", "button");
+      x.addEventListener("click", (e) => { e.stopPropagation(); delete prefs.customSkins[id]; if (prefs.skin === id) prefs.skin = "verre"; applyTheme(); savePrefs(); renderSettings(); });
+      b.append(x);
+    }
+    return b;
+  });
+  $("skins").replaceChildren(...skinBtns);
+  $("opacity").value = prefs.opacity || 100;
+}
+$("settingsBtn").addEventListener("click", () => { renderSettings(); openSheet("setSheet"); });
+$("opacity").addEventListener("input", (e) => { prefs.opacity = Number(e.target.value); applyTheme(); });
+$("opacity").addEventListener("change", savePrefs);
+$("skinInput").addEventListener("change", async (e) => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (!f) return;
+  try {
+    const s = readSkin(JSON.parse(await f.text()));
+    const id = "perso-" + Date.now().toString(36);
+    prefs.customSkins[id] = s; prefs.skin = id;
+    applyTheme(); await savePrefs(); renderSettings();
+    toast("Habillage « " + s.name + " » ajouté");
+  } catch (err) { toast("Habillage illisible : " + err.message); }
+});
+$("skinTemplate").addEventListener("click", async () => {
+  const dl = window.claude && claude.use ? await claude.use("downloads") : null;
+  if (!dl) { toast("Le téléchargement n'est pas disponible dans cette vue"); return; }
+  try { await dl.save({ filename: "emu-habillage.json", data: JSON.stringify(SKIN_TEMPLATE, null, 2) }); } catch (e) {}
+});
+
+// Panneau d'un jeu : jaquette, retrait
+let sheetGame = null;
+function openGameSheet(g) {
+  sheetGame = g;
+  $("gameSheetTitle").textContent = g.name;
+  $("delBlock").replaceChildren(delButton());
+  openSheet("gameSheet");
+}
+function delButton() {
+  const b = document.createElement("button"); b.className = "btn danger"; b.type = "button"; b.textContent = "Retirer le jeu";
+  b.addEventListener("click", () => {
+    const box = document.createElement("div"); box.className = "confirm";
+    const p = document.createElement("p"); p.textContent = "Retirer « " + sheetGame.name + " » de ce navigateur ? Ses sauvegardes instantanées seront effacées. Sa sauvegarde en jeu reste dans ton compte si tu le réimportes.";
+    const row = document.createElement("div"); row.className = "row";
+    const yes = document.createElement("button"); yes.className = "btn danger"; yes.type = "button"; yes.textContent = "Retirer";
+    const no = document.createElement("button"); no.className = "btn"; no.type = "button"; no.textContent = "Annuler";
+    no.addEventListener("click", () => $("delBlock").replaceChildren(delButton()));
+    yes.addEventListener("click", async () => {
+      const k = sheetGame.key;
+      await Promise.all([dbDel("games", k), dbDel("roms", k), dbDel("covers", k), dbDel("saves", k), ...["1", "2", "3", "auto"].map((s) => dbDel("states", k + ":" + s))]);
+      closeSheets(); renderLibrary(); toast("Jeu retiré");
+    });
+    row.append(yes, no); box.append(p, row);
+    $("delBlock").replaceChildren(box);
+  });
+  return b;
+}
+$("coverInput").addEventListener("change", async (e) => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (!f || !sheetGame) return;
+  try {
+    // On recadre l'image au format jaquette et on la réduit.
+    const bmp = await createImageBitmap(f);
+    const w = 360, h = 480;
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    const scale = Math.max(w / bmp.width, h / bmp.height);
+    c.getContext("2d").drawImage(bmp, (w - bmp.width * scale) / 2, (h - bmp.height * scale) / 2, bmp.width * scale, bmp.height * scale);
+    const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.85));
+    await dbPut("covers", sheetGame.key, blob);
+    closeSheets(); renderLibrary(); toast("Jaquette mise à jour");
+  } catch (err) { toast("Image illisible"); }
+});
+$("coverReset").addEventListener("click", async () => { await dbDel("covers", sheetGame.key); closeSheets(); renderLibrary(); });
+
+// Ajout de jeux et démo
+$("romInput").addEventListener("change", (e) => { const files = [...e.target.files]; e.target.value = ""; if (files.length) addFiles(files); });
+$("demoBtn").addEventListener("click", async () => {
+  try {
+    const res = await fetch("core/emu-demo.json");
+    const { b64 } = await res.json();
+    await addRom(fromB64(b64), "Emu Demo.gba", "gba");
+    renderLibrary(); toast("Démo ajoutée : touche sa jaquette pour jouer");
+  } catch (e) { toast("Démo introuvable"); }
+});
+
+function showView(v) {
+  $("library").hidden = v !== "library";
+  $("player").hidden = v !== "player";
+}
+
+
+/* ---------- 10. Disposition des touches ----------
+   Imagine des aimants sur un frigo : chaque touche a sa place d'origine,
+   et on retient seulement de combien on l'a glissée, agrandie ou estompée.
+   Une disposition pour le portrait, une pour le paysage. */
+let editing = false, sel = null, drag = null;
+const ORIENT_MQ = matchMedia("(orientation: landscape) and (max-height: 520px)");
+const orient = () => (ORIENT_MQ.matches ? "paysage" : "portrait");
+const CTL_NAMES = { L: "L", R: "R", dpad: "Croix", A: "A", B: "B", select: "Select", start: "Start", rw: "Retour arrière", spd: "Vitesse" };
+const clone = (o) => JSON.parse(JSON.stringify(o || {}));
+
+function ctlConf(id, make) {
+  const o = orient();
+  if (!prefs.layout || typeof prefs.layout !== "object") prefs.layout = {};
+  if (!prefs.layout[o]) { if (!make) return null; prefs.layout[o] = {}; }
+  let c = prefs.layout[o][id];
+  if (!c && make) c = prefs.layout[o][id] = { x: 0, y: 0, s: 1, o: 1 };
+  return c || null;
+}
+function applyLayout() {
+  const L = (prefs.layout && prefs.layout[orient()]) || {};
+  document.querySelectorAll("[data-ctl]").forEach((el) => {
+    const c = L[el.dataset.ctl];
+    el.style.translate = c && (c.x || c.y) ? c.x + "px " + c.y + "px" : "";
+    el.style.scale = c && c.s && c.s !== 1 ? String(c.s) : "";
+    el.style.setProperty("--o", c && c.o != null ? String(c.o) : "1");
+  });
+}
+try { ORIENT_MQ.addEventListener("change", () => { applyLayout(); if (editing) selectCtl(null); }); } catch (e) {}
+
+function selectCtl(el) {
+  document.querySelectorAll("[data-ctl].sel").forEach((x) => x.classList.remove("sel"));
+  sel = el;
+  if (el) el.classList.add("sel");
+  const c = el ? ctlConf(el.dataset.ctl, false) : null;
+  const s = Math.round((c ? c.s : 1) * 100), o = Math.round((c ? c.o : 1) * 100);
+  $("ebName").textContent = el ? "Touche : " + CTL_NAMES[el.dataset.ctl] : "Touche une commande";
+  $("ebSize").value = s; $("ebSizeV").textContent = s + " %";
+  $("ebOp").value = o; $("ebOpV").textContent = o + " %";
+  ["ebSize", "ebOp", "ebReset"].forEach((id) => ($(id).disabled = !el));
+}
+function enterEdit() {
+  if (!running) return;
+  editing = true;
+  rwOff();
+  closeSheets(true); // le jeu reste en pause
+  document.body.classList.add("editing");
+  $("editBar").hidden = false;
+  applyLayout();
+  selectCtl(null);
+}
+function exitEdit() {
+  editing = false; drag = null;
+  selectCtl(null);
+  document.body.classList.remove("editing");
+  $("editBar").hidden = true;
+  savePrefs();
+  if (running) fn.mainLoop(1);
+  toast("Disposition enregistrée");
+}
+
+// En mode édition, la manette n'envoie plus rien au jeu : on attrape les gestes avant elle.
+(function setupEditor() {
+  const pad = $("pad");
+  pad.addEventListener("pointerdown", (e) => {
+    if (!editing) return;
+    e.stopPropagation(); e.preventDefault();
+    const el = e.target.closest && e.target.closest("[data-ctl]");
+    if (!el) { selectCtl(null); return; }
+    selectCtl(el);
+    const c = ctlConf(el.dataset.ctl, true);
+    drag = { c, sx: e.clientX, sy: e.clientY, x0: c.x, y0: c.y, id: e.pointerId };
+    try { el.setPointerCapture(e.pointerId); } catch (err) {}
+  }, true);
+  pad.addEventListener("pointermove", (e) => {
+    if (!editing) return;
+    e.stopPropagation();
+    if (!drag || e.pointerId !== drag.id) return;
+    drag.c.x = Math.round(drag.x0 + e.clientX - drag.sx);
+    drag.c.y = Math.round(drag.y0 + e.clientY - drag.sy);
+    applyLayout();
+  }, true);
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach((t) => pad.addEventListener(t, (e) => {
+    if (!editing) return;
+    e.stopPropagation();
+    if (drag && e.pointerId === drag.id) drag = null;
+  }, true));
+  pad.addEventListener("click", (e) => { if (editing) { e.stopPropagation(); e.preventDefault(); } }, true);
+
+  $("ebSize").addEventListener("input", (e) => {
+    if (!sel) return;
+    ctlConf(sel.dataset.ctl, true).s = Number(e.target.value) / 100;
+    $("ebSizeV").textContent = e.target.value + " %"; applyLayout();
+  });
+  $("ebOp").addEventListener("input", (e) => {
+    if (!sel) return;
+    ctlConf(sel.dataset.ctl, true).o = Number(e.target.value) / 100;
+    $("ebOpV").textContent = e.target.value + " %"; applyLayout();
+  });
+  $("ebReset").addEventListener("click", () => {
+    if (!sel) return;
+    const L = prefs.layout && prefs.layout[orient()];
+    if (L) delete L[sel.dataset.ctl];
+    applyLayout(); selectCtl(sel);
+  });
+  $("ebResetAll").addEventListener("click", () => {
+    if (prefs.layout) delete prefs.layout[orient()];
+    applyLayout(); selectCtl(null);
+    toast("Disposition " + (orient() === "paysage" ? "du paysage" : "du portrait") + " remise par défaut");
+  });
+  $("ebDone").addEventListener("click", exitEdit);
+  $("layoutEdit").addEventListener("click", enterEdit);
+})();
+
+// Presets : une photo des deux dispositions (portrait + paysage), pour tous les jeux.
+function applyPreset(layout, name) {
+  prefs.layout = clone(layout);
+  applyLayout(); savePrefs();
+  toast(name === null ? "Disposition par défaut" : "Preset « " + name + " » appliqué");
+}
+function renderPresets() {
+  prefs.presets = prefs.presets || {};
+  const mk = (name, onApply, onDel) => {
+    const row = document.createElement("div"); row.className = "row";
+    const b = document.createElement("b"); b.className = "grow"; b.style.fontSize = "14px"; b.textContent = name;
+    const ap = document.createElement("button"); ap.className = "btn"; ap.type = "button"; ap.textContent = "Appliquer";
+    ap.addEventListener("click", onApply);
+    row.append(b, ap);
+    if (onDel) {
+      const x = document.createElement("button"); x.className = "x"; x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", "Supprimer " + name);
+      x.addEventListener("click", onDel);
+      row.append(x);
+    }
+    return row;
+  };
+  const rows = [mk("Par défaut", () => applyPreset({}, null))];
+  Object.entries(prefs.presets).forEach(([id, p]) => rows.push(mk(p.name, () => applyPreset(p.layout, p.name), () => {
+    delete prefs.presets[id]; savePrefs(); renderPresets(); toast("Preset supprimé");
+  })));
+  $("presetList").replaceChildren(...rows);
+}
+$("presetSave").addEventListener("click", () => {
+  prefs.presets = prefs.presets || {};
+  const name = ($("presetName").value.trim() || "Preset " + (Object.keys(prefs.presets).length + 1)).slice(0, 30);
+  prefs.presets["p" + Date.now().toString(36)] = { name, layout: clone(prefs.layout) };
+  $("presetName").value = "";
+  savePrefs(); renderPresets();
+  toast("Preset « " + name + " » enregistré");
+});
+
+// Démarrage
+(async function start() {
+  try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {}
+  await openDB();
+  const local = await dbGet("prefs", "main");
+  if (local) prefs = { ...prefs, ...local };
+  applyTheme(); applyLayout();
+  let next = "";
+  try { next = sessionStorage.getItem("emu.next") || ""; sessionStorage.removeItem("emu.next"); } catch (e) {}
+  if (next) launch(next); else { showView("library"); renderLibrary(); }
+  if (!idb) toast("Rangement indisponible : les jeux ne seront pas gardés");
+  // La copie dans le compte arrive un peu après : elle ne bloque jamais l'affichage.
+  await initCloud();
+  const remote = await cloudGet("prefs");
+  if (remote && (!local || (remote.time || 0) > (local.time || 0))) {
+    prefs = { ...prefs, ...remote, customSkins: remote.customSkins || {} };
+    applyTheme(); applyLayout(); dbPut("prefs", "main", prefs);
+  }
+})();
+</script>
+
+</body></html>

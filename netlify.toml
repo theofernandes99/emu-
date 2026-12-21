@@ -1,0 +1,22 @@
+# Réglages de mise en ligne d'Emu sur Netlify.
+# Pas de compilation : le site est publié tel quel, depuis la racine du dépôt.
+[build]
+  publish = "."
+
+# La page d'Emu est toujours revérifiée : chaque mise à jour arrive
+# sur les téléphones au prochain lancement, sans réinstaller l'icône.
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+# Le moteur (gros fichier) change rarement : il peut rester en cache.
+[[headers]]
+  for = "/core/*"
+  [headers.values]
+    Cache-Control = "public, max-age=86400"
